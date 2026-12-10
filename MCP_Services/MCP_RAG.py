@@ -1,59 +1,43 @@
-
 import os
+import json
 from pathlib import Path
-
 from dotenv import load_dotenv
 from langchain_openrouter import ChatOpenRouter
 from langchain_chroma import Chroma
 from langchain_huggingface import HuggingFaceEmbeddings
+from langchain_community.document_loaders import PyPDFLoader
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 from mcp.server import MCPServer
 
 BASE = Path(__file__).resolve().parent.parent
-load_dotenv(BASE / "secrets" / ".env")
+load_dotenv(BASE / 'secrets' / '.env')
+with (BASE / 'Configuracion' / 'config.json').open(encoding='utf-8') as archivo:
+    CONFIG = json.load(archivo)
+llm = ChatOpenRouter(api_key=os.environ['OPENROUTER_API_KEY'], model=CONFIG['llm']['model'])
+rag = CONFIG['rag']
+embeddings = HuggingFaceEmbeddings(model_name=rag['modelo_embeddings'])
+base_vectorial = Chroma(collection_name=rag['coleccion'], embedding_function=embeddings,
+                        persist_directory=str(BASE / rag['ruta_base_vectorial']))
+mcp = MCPServer('RAG')
 
-llm = ChatOpenRouter(
-    api_key=os.environ["OPENROUTER_API_KEY"],
-    model=os.environ["LLM_MODEL"]
-)
 
-# Abrir la base vectorial existente
-embeddings = HuggingFaceEmbeddings(
-    model_name="sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
-)
+def indexar():
+    # TODO: cargar rag['ruta_documento'], dividir con chunk_size y chunk_overlap.
+    # TODO: generar IDs estables y guardar los fragmentos en base_vectorial.
+    raise NotImplementedError('Completar indexación RAG.')
 
-base_vectorial = Chroma(
-    collection_name="documentos_rag",
-    embedding_function=embeddings,
-    persist_directory=str(BASE / "base_vectorial")
-)
-
-# Crear servidor MCP
-mcp = MCPServer("RAG")
 
 @mcp.tool()
 def consultar_rag(pregunta: str) -> str:
-    """
-    Consulta información del resumen de El señor de los anillos.
-    Útil para preguntas sobre personajes, acontecimientos,
-    lugares y contenido del documento.
-    """
-
-    documentos = base_vectorial.similarity_search(pregunta, k=3)
-
-    if not documentos:
-        return "No se encontró información en los documentos."
-
-    contexto = "\n\n".join(
-        doc.page_content for doc in documentos
-    )
-
-    respuesta = llm.invoke([
-        ("system", "Responde solo con el contexto proporcionado."),
-        ("human", f"Contexto: {contexto}\nPregunta: {pregunta}")
-    ])
-
-    return respuesta.content
+    """Busca información en los documentos y responde con sus fuentes."""
+    # TODO: recuperar rag['k'] fragmentos con similarity_search().
+    # TODO: construir contexto con las fuentes y consultar el modelo.
+    raise NotImplementedError('Completar consultar_rag.')
 
 
-if __name__ == "__main__":
-    mcp.run(transport="stdio")
+if __name__ == '__main__':
+    import sys
+    if '--indexar' in sys.argv:
+        indexar()
+    else:
+        mcp.run(transport='stdio')
